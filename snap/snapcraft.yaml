@@ -248,75 +248,46 @@ parts:
       - -*
 
   llamacpp:
-    plugin: dump
-    source:
-      - on amd64: https://github.com/canonical/llama.cpp-builds/releases/download/v1.0.0/llamacpp-amd64.tar.gz
-      - on arm64: https://github.com/canonical/llama.cpp-builds/releases/download/v1.0.0/llamacpp-arm64.tar.gz
-    stage-packages:
-      - libgomp1
-    override-build: |
-      # Move license files to be included in the snap, not the component
-      mkdir -p $CRAFT_PRIME/usr/share/doc/
-      mv licenses $CRAFT_PRIME/usr/share/doc/llama.cpp
-      craftctl default
+    plugin: make
+    source: https://github.com/jakeChal/llama.cpp-builds.git
+    source-tag: 'v1.0.0+poc.1'
+    make-parameters:
+      - BACKENDS=cpu,cuda12
+      - BACKENDS_AMD64=rocm7,onemkl
+      - REPO=jakeChal/llama.cpp-builds
+    build-packages: [curl]
+    organize:
+      licenses: usr/share/doc/llama.cpp
+      cpu: (component/llamacpp)
+      cuda12: (component/llamacpp-cuda)
+      rocm7: (component/llamacpp-rocm)
+      onemkl: (component/llamacpp-onemkl)
+
+  llamacpp-deps:
+    plugin: nil
+    stage-packages: [libgomp1]
     organize:
       "*": (component/llamacpp)
 
-  llamacpp-cuda:
-    plugin: dump
-    source:
-      - on amd64: https://github.com/canonical/llama.cpp-builds/releases/download/v1.0.0/llamacpp-amd64+cuda12.9.tar.gz
-      - on arm64: https://github.com/canonical/llama.cpp-builds/releases/download/v1.0.0/llamacpp-arm64+cuda12.9.tar.gz
-    stage-packages:
-      - libgomp1
-    override-build: |
-      # Move license files to be included in the snap, not the component
-      mkdir -p $CRAFT_PRIME/usr/share/doc/
-      mv licenses $CRAFT_PRIME/usr/share/doc/llama.cpp+cuda
-      craftctl default
+  llamacpp-cuda-deps:
+    plugin: nil
+    stage-packages: [libgomp1]
     organize:
       "*": (component/llamacpp-cuda)
 
-  llamacpp-rocm:
-    plugin: dump
-    source: https://github.com/canonical/llama.cpp-builds/releases/download/v1.0.0/llamacpp-amd64+rocm.tar.gz
+  llamacpp-rocm-deps:
+    plugin: nil
     stage-packages:
-      - libgomp1
-      - libatomic1
+      - on amd64: [libgomp1, libatomic1]
     organize:
       "*": (component/llamacpp-rocm)
-    # This part is only for amd64
-    override-pull: &amd64-only |
-      [ "$CRAFT_ARCH_BUILD_FOR" == "amd64" ] && craftctl default || exit 0
-    override-build: |
-      if [ "$CRAFT_ARCH_BUILD_FOR" == "amd64" ]; then
-        # Move license files to be included in the snap, not the component
-        mkdir -p $CRAFT_PRIME/usr/share/doc/
-        mv licenses $CRAFT_PRIME/usr/share/doc/llama.cpp+rocm
-        craftctl default
-      fi
-    override-stage: *amd64-only
-    override-prime: *amd64-only
 
-  llamacpp-onemkl:
-    plugin: dump
-    source: https://github.com/canonical/llama.cpp-builds/releases/download/v1.0.0/llamacpp-amd64+onemkl.tar.gz
+  llamacpp-onemkl-deps:
+    plugin: nil
     stage-packages:
-      - libgomp1
-      - libatomic1
+      - on amd64: [libgomp1, libatomic1]
     organize:
       "*": (component/llamacpp-onemkl)
-    # This part is only for amd64
-    override-pull: *amd64-only
-    override-build: |
-      if [ "$CRAFT_ARCH_BUILD_FOR" == "amd64" ]; then
-        # Move license files to be included in the snap, not the component
-        mkdir -p $CRAFT_PRIME/usr/share/doc/
-        mv licenses $CRAFT_PRIME/usr/share/doc/llama.cpp+onemkl
-        craftctl default
-      fi
-    override-stage: *amd64-only
-    override-prime: *amd64-only
 
   llamacpp-vulkan:
     plugin: cmake
@@ -365,7 +336,8 @@ parts:
       # move everything, including the staged packages
       "*": (component/openvino-model-server)
     # This part is only for amd64
-    override-pull: *amd64-only
+    override-pull: &amd64-only |
+      [ "$CRAFT_ARCH_BUILD_FOR" == "amd64" ] && craftctl default || exit 0
     override-build: |
       if [ "$CRAFT_ARCH_BUILD_FOR" == "amd64" ]; then
         # Move license files to be included in the snap, not the component
