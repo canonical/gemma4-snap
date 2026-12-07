@@ -65,14 +65,13 @@ slots:
         - $SNAP_COMMON/share/provider
 
 plugs:
-  # fuse-support grants mount(2), but not umount2(2). Restrict teardown
-  # to this exact revision's view; neither interface is given to OVMS.
-  model-view-unmount:
+  fuse-unmount:
     interface: mount-control
     mount:
       - what: /dev/fuse
-        where: $SNAP_DATA/model-views/gemma4-12b-ov
+        where: $SNAP_COMMON/modelctl/fuse/mount-[0-9]*
         type: [fuse]
+        persistent: false
         options: [ro, nosuid, nodev]
   # To allow side-loading models into server (root daemon) from user home directory
   home:
@@ -115,27 +114,26 @@ parts:
     plugin: nil
     source: . # To regenerate the git hash on every change
     build-packages:
-      - jq
       - git
     override-pull: |
       # Do nothing. This significantly reduces build time when sourcing large files.
     override-build: |
       set -eo pipefail
-      cli_version=$($CRAFT_STAGE/bin/gemma4 version --format=json | jq .cli --raw-output)
       git_hash=$(git -C "$SNAPCRAFT_PROJECT_DIR" describe --always)
-      craftctl set version="${cli_version#v}+${git_hash}"
+      craftctl set version="dev+${git_hash}"
 
   cli:
-    source:
-      - on amd64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0/modelctl-linux-amd64.tar.xz
-      - on arm64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0/modelctl-linux-arm64.tar.xz
-    plugin: dump
+    source: https://github.com/canonical/inference-snaps.git
+    # Use the FUSE PoC until a release supports the fuse layout.
+    source-commit: 207366b36062bdca03ccb11fe0fff3a6d80423b0
+    source-subdir: modelctl
+    plugin: go
+    build-snaps:
+      - go/1.26/stable
     override-build: |
-
-      # For tab completion
-      ln --symbolic ./modelctl bin/gemma4
-
       craftctl default
+      cp "$CRAFT_PART_SRC/modelctl/completer/snap.bash" "$CRAFT_PART_INSTALL/bin/snap-completer.bash"
+      ln --symbolic ./modelctl "$CRAFT_PART_INSTALL/bin/gemma4"
 
   cli-dependencies:
     plugin: nil
@@ -208,32 +206,15 @@ parts:
     organize:
       "server.sh": bin/
       "server-webui.sh": bin/
-      "split-server.py": bin/
-
-  model-fs:
-    source: model-fs
-    plugin: go
-    build-snaps:
-      - go/1.26/stable
-
-  split-ov:
-    plugin: nil
-    build-packages: [python3-yaml]
-    override-build: |
-      if [ "$CRAFT_ARCH_BUILD_FOR" = amd64 ]; then
-        python3 "$CRAFT_PROJECT_DIR/packaging/split-ov.py" "$CRAFT_PROJECT_DIR" "$CRAFT_PART_INSTALL"
-      fi
-    organize:
-      "model-12b-int4-ov/*": (component/model-12b-int4-ov)
-      "model-12b-int4-ov-lang-001/*": (component/model-12b-int4-ov-lang-001)
-      "model-12b-int4-ov-lang-002/*": (component/model-12b-int4-ov-lang-002)
-
   local-component-files:
      # Use the cmake plugin instead of "dump" to prevent unwanted copies
      # See https://github.com/canonical/craft-parts/issues/1609
     plugin: cmake
     source: components
+    build-packages:
+      - on amd64: [python3]
     override-build: |
+      set -e
 
       cp -rf --archive --link --no-dereference ${CRAFT_PART_SRC}/* ${CRAFT_PART_INSTALL}
 
@@ -244,12 +225,25 @@ parts:
       if [ "$CRAFT_ARCH_BUILD_FOR" != "amd64" ]; then
         rm -rf ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/*
       else
+        ov_dir="$CRAFT_PART_INSTALL/model-12b-int4-ov"
+        if [ -e "$ov_dir/openvino_language_model.bin" ]; then
+          echo "Unsplit 12B weights found; run make download-model-12b-ov" >&2
+          exit 1
+        fi
+        mkdir -p -- "$ov_dir-1-of-2"
+        mv -- "$ov_dir/openvino_language_model-00002-of-00002.bin" "$CRAFT_PART_INSTALL/"
+        test -f "$ov_dir/openvino_language_model-00001-of-00002.bin"
+        mv -- "$ov_dir"/* "$ov_dir-1-of-2/"
+        python3 "$CRAFT_PROJECT_DIR/packaging/fix-ov-chat-template.py" "$ov_dir-1-of-2/chat_template.jinja"
+
         # The Store has a 5GB limit for individual components.
         # Files are split into separate directories, each organized into its own component
         mv ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov/openvino_text_embeddings* ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-2-of-2/
         mv ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov/* ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-1-of-2/
       fi
     organize:
+      "model-12b-int4-ov-1-of-2": (component/model-12b-int4-ov-1-of-2)
+      "openvino_language_model-00002-of-00002.bin": (component/model-12b-int4-ov-2-of-2)
       "model-e2b-q4-k-m-gguf/*": (component/model-e2b-q4-k-m-gguf)
       "model-e2b-qat-q4-k-xl-gguf/*": (component/model-e2b-qat-q4-k-xl-gguf)
       "model-e4b-q4-k-m-gguf/*": (component/model-e4b-q4-k-m-gguf)
@@ -451,16 +445,15 @@ parts:
       cp $SNAPCRAFT_PROJECT_DIR/LICENSE-gemma4 $license_dir/
 
 components:
-  model-12b-int4-ov: &model-12b-int4-ov
+  model-12b-int4-ov-1-of-2:
     type: standard
-    summary: Google Gemma 4 12B INT4 OpenVINO format
-    description: Part of the pinned Google Gemma 4 12B Unified OpenVINO model
+    summary: Google Gemma 4 12B INT4 OpenVINO (part 1 of 2)
+    description: OpenVINO model files and the first language model weights shard
 
-  model-12b-int4-ov-lang-001:
-    <<: *model-12b-int4-ov
-
-  model-12b-int4-ov-lang-002:
-    <<: *model-12b-int4-ov
+  model-12b-int4-ov-2-of-2:
+    type: standard
+    summary: Google Gemma 4 12B INT4 OpenVINO (part 2 of 2)
+    description: Second language model weights shard
 
   model-e2b-q4-k-m-gguf:
     type: standard
@@ -622,17 +615,6 @@ components:
     description: LLM inference in C/C++
 
 apps:
-  model-fs:
-    command: bin/model-fs
-    daemon: simple
-    restart-condition: never
-    before: [server]
-    plugs: [fuse-support, model-view-unmount, network-bind]
-    sockets:
-      view:
-        listen-stream: $SNAP_DATA/model-fs.sock
-        socket-mode: 0600
-
   gemma4:
     command: bin/gemma4
     completer: bin/snap-completer.bash
@@ -648,6 +630,8 @@ apps:
     command: bin/server.sh
     daemon: simple
     plugs:
+      - fuse-support
+      - fuse-unmount
       - network-bind
       - hardware-observe
       - opengl

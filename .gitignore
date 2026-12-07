@@ -8,6 +8,7 @@ stage/
 # Model weight files
 *.gguf
 /downloads/
+/components/model-12b-int4-ov/
 /enable-split-ov
 
 # Dev tools

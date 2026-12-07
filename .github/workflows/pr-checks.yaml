@@ -8,17 +8,6 @@ permissions:
   pull-requests: read
 
 jobs:
-  model-fs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: model-fs/go.mod
-          cache-dependency-path: model-fs/go.sum
-      - run: go test -race ./...
-        working-directory: model-fs
-
   cla:
     runs-on: ubuntu-slim
     steps:
@@ -32,4 +21,5 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Lint package
-        uses: canonical/inference-snaps/.github/actions/lint-package@v2.0.0
+        # Use the FUSE PoC until a release supports the fuse layout.
+        uses: canonical/inference-snaps/.github/actions/lint-package@207366b36062bdca03ccb11fe0fff3a6d80423b0
