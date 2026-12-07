@@ -119,7 +119,7 @@ parts:
   cli:
     source: https://github.com/canonical/inference-snaps.git
     # Use the FUSE PoC until a release supports the fuse layout.
-    source-commit: f5137446fc257bff961dc2f1dd263c16d2c6f703
+    source-branch: IENG-2913-merge-file-parts
     source-subdir: modelctl
     plugin: go
     build-snaps:
