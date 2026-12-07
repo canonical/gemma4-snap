@@ -8,6 +8,17 @@ permissions:
   pull-requests: read
 
 jobs:
+  model-fs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: model-fs/go.mod
+          cache-dependency-path: model-fs/go.sum
+      - run: go test -race ./...
+        working-directory: model-fs
+
   cla:
     runs-on: ubuntu-slim
     steps:

@@ -65,6 +65,15 @@ slots:
         - $SNAP_COMMON/share/provider
 
 plugs:
+  # fuse-support grants mount(2), but not umount2(2). Restrict teardown
+  # to this exact revision's view; neither interface is given to OVMS.
+  model-view-unmount:
+    interface: mount-control
+    mount:
+      - what: /dev/fuse
+        where: $SNAP_DATA/model-views/gemma4-12b-ov
+        type: [fuse]
+        options: [ro, nosuid, nodev]
   # To allow side-loading models into server (root daemon) from user home directory
   home:
     read: all
@@ -167,6 +176,15 @@ parts:
   engines:
     source: engines
     plugin: dump
+    override-build: |
+      craftctl default
+      # CPU has passed confined inference; GPU remains qualification-only.
+      if [ "$CRAFT_ARCH_BUILD_FOR" != amd64 ]; then
+        sed -i '/^    - gemma4-12b-ov$/d' "$CRAFT_PART_INSTALL/intel-cpu/engine.yaml"
+      fi
+      if [ "$CRAFT_ARCH_BUILD_FOR" != amd64 ] || [ ! -f "$CRAFT_PROJECT_DIR/enable-split-ov" ]; then
+        sed -i '/^    - gemma4-12b-ov$/d' "$CRAFT_PART_INSTALL/intel-gpu/engine.yaml"
+      fi
     organize:
       "*": engines/
 
@@ -190,6 +208,25 @@ parts:
     organize:
       "server.sh": bin/
       "server-webui.sh": bin/
+      "split-server.py": bin/
+
+  model-fs:
+    source: model-fs
+    plugin: go
+    build-snaps:
+      - go/1.26/stable
+
+  split-ov:
+    plugin: nil
+    build-packages: [python3-yaml]
+    override-build: |
+      if [ "$CRAFT_ARCH_BUILD_FOR" = amd64 ]; then
+        python3 "$CRAFT_PROJECT_DIR/packaging/split-ov.py" "$CRAFT_PROJECT_DIR" "$CRAFT_PART_INSTALL"
+      fi
+    organize:
+      "model-12b-int4-ov/*": (component/model-12b-int4-ov)
+      "model-12b-int4-ov-lang-001/*": (component/model-12b-int4-ov-lang-001)
+      "model-12b-int4-ov-lang-002/*": (component/model-12b-int4-ov-lang-002)
 
   local-component-files:
      # Use the cmake plugin instead of "dump" to prevent unwanted copies
@@ -357,7 +394,8 @@ parts:
 
   openvino-model-server:
     plugin: dump
-    source: https://github.com/openvinotoolkit/model_server/releases/download/v2026.2.1/ovms_ubuntu24_2026.2.1_python_off.tar.gz
+    source: https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.1/ovms_ubuntu24_2026.4.1_python_off.tar.gz
+    source-checksum: sha256/2b7198671a9e99e030b408601733fbd61798d8a741337c867b96eb41c295b3f8
     stage-packages:
       - libxml2
       - libcurl4
@@ -413,6 +451,17 @@ parts:
       cp $SNAPCRAFT_PROJECT_DIR/LICENSE-gemma4 $license_dir/
 
 components:
+  model-12b-int4-ov: &model-12b-int4-ov
+    type: standard
+    summary: Google Gemma 4 12B INT4 OpenVINO format
+    description: Part of the pinned Google Gemma 4 12B Unified OpenVINO model
+
+  model-12b-int4-ov-lang-001:
+    <<: *model-12b-int4-ov
+
+  model-12b-int4-ov-lang-002:
+    <<: *model-12b-int4-ov
+
   model-e2b-q4-k-m-gguf:
     type: standard
     summary: Google Gemma 4 E2B Q4_K_M GGUF
@@ -573,6 +622,17 @@ components:
     description: LLM inference in C/C++
 
 apps:
+  model-fs:
+    command: bin/model-fs
+    daemon: simple
+    restart-condition: never
+    before: [server]
+    plugs: [fuse-support, model-view-unmount, network-bind]
+    sockets:
+      view:
+        listen-stream: $SNAP_DATA/model-fs.sock
+        socket-mode: 0600
+
   gemma4:
     command: bin/gemma4
     completer: bin/snap-completer.bash

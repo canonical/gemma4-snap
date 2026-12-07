@@ -14,7 +14,11 @@ fi
 # continuous batching pipeline, VLM_CB
 
 set -x
-ovms \
+launcher=()
+if [[ -n "${SPLIT_OV_MODEL:-}" ]]; then
+  launcher=(python3 "$SNAP/bin/split-server.py")
+fi
+exec "${launcher[@]}" ovms \
     --rest_port "$port" \
     --rest_bind_address "$host" \
     --model_name "$model_name" \

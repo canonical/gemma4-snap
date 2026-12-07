@@ -11,7 +11,7 @@ ENGINE ?= cpu
 	download-model-e4b download-model-e4b-qat \
 	download-model-12b download-model-12b-qat \
 	download-model-26b-a4b download-model-26b-a4b-qat \
-	download-model-e4b-ov \
+	download-model-e4b-ov download-model-12b-ov \
 	download-model-e2b-mtp-draft download-model-e4b-mtp-draft \
 	download-model-12b-mtp-draft download-model-26b-a4b-mtp-draft \
 	build install upload smoke-test
@@ -35,6 +35,7 @@ init: init-submodules install-deps download-models ## Initialize the build envir
 
 build: ## Build the snap
 	./dev/build.sh
+	if [[ $$(uname -m) == x86_64 ]]; then python3 packaging/check-split-artifacts.py; fi
 
 install: ## Install the snap
 	./dev/install.sh
@@ -67,7 +68,14 @@ download-models: download-model-e2b download-model-e2b-qat download-model-e2b-mt
     download-model-e4b download-model-e4b-qat download-model-e4b-mtp-draft \
     download-model-12b download-model-12b-qat download-model-12b-mtp-draft \
     download-model-26b-a4b download-model-26b-a4b-qat download-model-26b-a4b-mtp-draft \
-    download-model-e4b-ov
+    download-model-e4b-ov download-model-12b-ov
+
+download-model-12b-ov:
+	if [[ $$(uname -m) == x86_64 ]]; then \
+		$(hf) download OpenVINO/gemma-4-12B-it-int4-ov \
+			--revision 9351aefa5cef72b1405b224264a87d98588d4e15 \
+			--exclude .gitattributes --local-dir downloads/gemma4-12b-ov; \
+	fi
 
 download-model-e2b:
 	@echo "Downloading Gemma 4 E2B model weights..."
