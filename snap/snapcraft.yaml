@@ -211,8 +211,6 @@ parts:
      # See https://github.com/canonical/craft-parts/issues/1609
     plugin: cmake
     source: components
-    build-packages:
-      - on amd64: [python3]
     override-build: |
       set -e
 
@@ -226,15 +224,9 @@ parts:
         rm -rf ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/*
       else
         ov_dir="$CRAFT_PART_INSTALL/model-12b-int4-ov"
-        if [ -e "$ov_dir/openvino_language_model.bin" ]; then
-          echo "Unsplit 12B weights found; run make download-model-12b-ov" >&2
-          exit 1
-        fi
         mkdir -p -- "$ov_dir-1-of-2"
         mv -- "$ov_dir/openvino_language_model-00002-of-00002.bin" "$CRAFT_PART_INSTALL/"
-        test -f "$ov_dir/openvino_language_model-00001-of-00002.bin"
         mv -- "$ov_dir"/* "$ov_dir-1-of-2/"
-        python3 "$CRAFT_PROJECT_DIR/packaging/fix-ov-chat-template.py" "$ov_dir-1-of-2/chat_template.jinja"
 
         # The Store has a 5GB limit for individual components.
         # Files are split into separate directories, each organized into its own component
