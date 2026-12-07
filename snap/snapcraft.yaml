@@ -114,11 +114,13 @@ parts:
     plugin: nil
     source: . # To regenerate the git hash on every change
     build-packages:
+      - jq
       - git
     override-pull: |
       # Do nothing. This significantly reduces build time when sourcing large files.
     override-build: |
       set -eo pipefail
+      cli_version=$($CRAFT_STAGE/bin/gemma4 version --format=json | jq .cli --raw-output)
       git_hash=$(git -C "$SNAPCRAFT_PROJECT_DIR" describe --always)
       craftctl set version="dev+${git_hash}"
 
@@ -174,15 +176,6 @@ parts:
   engines:
     source: engines
     plugin: dump
-    override-build: |
-      craftctl default
-      # CPU has passed confined inference; GPU remains qualification-only.
-      if [ "$CRAFT_ARCH_BUILD_FOR" != amd64 ]; then
-        sed -i '/^    - gemma4-12b-ov$/d' "$CRAFT_PART_INSTALL/intel-cpu/engine.yaml"
-      fi
-      if [ "$CRAFT_ARCH_BUILD_FOR" != amd64 ] || [ ! -f "$CRAFT_PROJECT_DIR/enable-split-ov" ]; then
-        sed -i '/^    - gemma4-12b-ov$/d' "$CRAFT_PART_INSTALL/intel-gpu/engine.yaml"
-      fi
     organize:
       "*": engines/
 
@@ -206,36 +199,34 @@ parts:
     organize:
       "server.sh": bin/
       "server-webui.sh": bin/
+
   local-component-files:
      # Use the cmake plugin instead of "dump" to prevent unwanted copies
      # See https://github.com/canonical/craft-parts/issues/1609
     plugin: cmake
     source: components
     override-build: |
-      set -e
 
       cp -rf --archive --link --no-dereference ${CRAFT_PART_SRC}/* ${CRAFT_PART_INSTALL}
 
       mkdir -p ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-1-of-2/
       mkdir -p ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-2-of-2/
+      mkdir -p "${CRAFT_PART_INSTALL}/model-12b-int4-ov-1-of-2/"
+      mkdir -p "${CRAFT_PART_INSTALL}/model-12b-int4-ov-2-of-2/"
 
-      # OpenVINO model is only for amd64
+      # OpenVINO models are only for amd64
       if [ "$CRAFT_ARCH_BUILD_FOR" != "amd64" ]; then
         rm -rf ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/*
+        rm -rf "${CRAFT_PART_INSTALL}/model-12b-int4-ov"
       else
-        ov_dir="$CRAFT_PART_INSTALL/model-12b-int4-ov"
-        mkdir -p -- "$ov_dir-1-of-2"
-        mv -- "$ov_dir/openvino_language_model-00002-of-00002.bin" "$CRAFT_PART_INSTALL/"
-        mv -- "$ov_dir"/* "$ov_dir-1-of-2/"
-
         # The Store has a 5GB limit for individual components.
         # Files are split into separate directories, each organized into its own component
         mv ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov/openvino_text_embeddings* ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-2-of-2/
         mv ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov/* ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-1-of-2/
+        mv "${CRAFT_PART_INSTALL}/model-12b-int4-ov/openvino_language_model-00002-of-00002.bin" "${CRAFT_PART_INSTALL}/model-12b-int4-ov-2-of-2/"
+        mv "${CRAFT_PART_INSTALL}/model-12b-int4-ov/"* "${CRAFT_PART_INSTALL}/model-12b-int4-ov-1-of-2/"
       fi
     organize:
-      "model-12b-int4-ov-1-of-2": (component/model-12b-int4-ov-1-of-2)
-      "openvino_language_model-00002-of-00002.bin": (component/model-12b-int4-ov-2-of-2)
       "model-e2b-q4-k-m-gguf/*": (component/model-e2b-q4-k-m-gguf)
       "model-e2b-qat-q4-k-xl-gguf/*": (component/model-e2b-qat-q4-k-xl-gguf)
       "model-e4b-q4-k-m-gguf/*": (component/model-e4b-q4-k-m-gguf)
@@ -261,6 +252,8 @@ parts:
       "mmproj-26b-qat-bf16-gguf/*": (component/mmproj-26b-qat-bf16-gguf)
       "model-e4b-it-int4-ov-1-of-2/*": (component/model-e4b-it-int4-ov-1-of-2)
       "model-e4b-it-int4-ov-2-of-2/*": (component/model-e4b-it-int4-ov-2-of-2)
+      "model-12b-int4-ov-1-of-2/*": (component/model-12b-int4-ov-1-of-2)
+      "model-12b-int4-ov-2-of-2/*": (component/model-12b-int4-ov-2-of-2)
       "mtp-e2b-gguf/*": (component/mtp-e2b-gguf)
       "mtp-e4b-gguf/*": (component/mtp-e4b-gguf)
       "mtp-12b-gguf/*": (component/mtp-12b-gguf)
