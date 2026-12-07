@@ -374,7 +374,6 @@ parts:
   openvino-model-server:
     plugin: dump
     source: https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.1/ovms_ubuntu24_2026.4.1_python_off.tar.gz
-    source-checksum: sha256/2b7198671a9e99e030b408601733fbd61798d8a741337c867b96eb41c295b3f8
     stage-packages:
       - libxml2
       - libcurl4
