@@ -429,16 +429,6 @@ parts:
       cp $SNAPCRAFT_PROJECT_DIR/LICENSE-gemma4 $license_dir/
 
 components:
-  model-12b-int4-ov-1-of-2:
-    type: standard
-    summary: Google Gemma 4 12B INT4 OpenVINO (part 1 of 2)
-    description: OpenVINO model files and the first language model weights shard
-
-  model-12b-int4-ov-2-of-2:
-    type: standard
-    summary: Google Gemma 4 12B INT4 OpenVINO (part 2 of 2)
-    description: Second language model weights shard
-
   model-e2b-q4-k-m-gguf:
     type: standard
     summary: Google Gemma 4 E2B Q4_K_M GGUF
@@ -512,6 +502,16 @@ components:
     type: standard
     summary: Google Gemma 4 12B QAT multimodal projector BF16 GGUF
     description: Multimodal projector weights for Google Gemma 4 12B QAT vision support in GGUF format
+
+  model-12b-int4-ov-1-of-2:
+    type: standard
+    summary: Google Gemma 4 12B INT4 OpenVINO (part 1 of 2)
+    description: OpenVINO model files and the first language model weights shard
+
+  model-12b-int4-ov-2-of-2:
+    type: standard
+    summary: Google Gemma 4 12B INT4 OpenVINO (part 2 of 2)
+    description: Second language model weights shard
 
   model-26b-a4b-q4-k-m-1-of-4: &model-26b-a4b-q4-k-m
     type: standard
