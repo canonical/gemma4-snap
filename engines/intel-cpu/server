@@ -14,7 +14,7 @@ fi
 # continuous batching pipeline, VLM_CB
 
 set -x
-ovms \
+exec ovms \
     --rest_port "$port" \
     --rest_bind_address "$host" \
     --model_name "$model_name" \
