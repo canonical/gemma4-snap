@@ -250,44 +250,19 @@ parts:
   llamacpp:
     plugin: make
     source: https://github.com/jakeChal/llama.cpp-builds.git
-    source-tag: 'v1.0.0+poc.1'
+    source-tag: 'v1.0.0+poc.2'
     make-parameters:
       - BACKENDS=cpu,cuda12
       - BACKENDS_AMD64=rocm7,onemkl
       - REPO=jakeChal/llama.cpp-builds
     build-packages: [curl]
+    # Each backend bundles the libraries it needs from the archive in its lib/
     organize:
       licenses: usr/share/doc/llama.cpp
       cpu: (component/llamacpp)
       cuda12: (component/llamacpp-cuda)
       rocm7: (component/llamacpp-rocm)
       onemkl: (component/llamacpp-onemkl)
-
-  llamacpp-deps:
-    plugin: nil
-    stage-packages: [libgomp1]
-    organize:
-      "*": (component/llamacpp)
-
-  llamacpp-cuda-deps:
-    plugin: nil
-    stage-packages: [libgomp1]
-    organize:
-      "*": (component/llamacpp-cuda)
-
-  llamacpp-rocm-deps:
-    plugin: nil
-    stage-packages:
-      - on amd64: [libgomp1, libatomic1]
-    organize:
-      "*": (component/llamacpp-rocm)
-
-  llamacpp-onemkl-deps:
-    plugin: nil
-    stage-packages:
-      - on amd64: [libgomp1, libatomic1]
-    organize:
-      "*": (component/llamacpp-onemkl)
 
   llamacpp-vulkan:
     plugin: cmake
