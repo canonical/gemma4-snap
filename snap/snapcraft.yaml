@@ -114,19 +114,20 @@ parts:
       set -eo pipefail
       cli_version=$($CRAFT_STAGE/bin/gemma4 version --format=json | jq .cli --raw-output)
       git_hash=$(git -C "$SNAPCRAFT_PROJECT_DIR" describe --always)
-      craftctl set version="${cli_version#v}+${git_hash}"
+      craftctl set version="dev+${git_hash}"
 
   cli:
-    source:
-      - on amd64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0/modelctl-linux-amd64.tar.xz
-      - on arm64: https://github.com/canonical/inference-snaps/releases/download/v2.0.0/modelctl-linux-arm64.tar.xz
-    plugin: dump
+    source: https://github.com/canonical/inference-snaps.git
+    # Use the FUSE PoC until a release supports the fuse layout.
+    source-branch: IENG-2913-merge-file-parts
+    source-subdir: modelctl
+    plugin: go
+    build-snaps:
+      - go/1.26/stable
     override-build: |
-
-      # For tab completion
-      ln --symbolic ./modelctl bin/gemma4
-
       craftctl default
+      cp "$CRAFT_PART_SRC/modelctl/completer/snap.bash" "$CRAFT_PART_INSTALL/bin/snap-completer.bash"
+      ln --symbolic ./modelctl "$CRAFT_PART_INSTALL/bin/gemma4"
 
   cli-dependencies:
     plugin: nil
@@ -202,15 +203,20 @@ parts:
 
       mkdir -p ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-1-of-2/
       mkdir -p ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-2-of-2/
+      mkdir -p "${CRAFT_PART_INSTALL}/model-12b-int4-ov-1-of-2/"
+      mkdir -p "${CRAFT_PART_INSTALL}/model-12b-int4-ov-2-of-2/"
 
-      # OpenVINO model is only for amd64
+      # OpenVINO models are only for amd64
       if [ "$CRAFT_ARCH_BUILD_FOR" != "amd64" ]; then
         rm -rf ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/*
+        rm -rf "${CRAFT_PART_INSTALL}/model-12b-int4-ov"
       else
         # The Store has a 5GB limit for individual components.
         # Files are split into separate directories, each organized into its own component
         mv ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov/openvino_text_embeddings* ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-2-of-2/
         mv ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov/* ${CRAFT_PART_INSTALL}/model-e4b-it-int4-ov-1-of-2/
+        mv "${CRAFT_PART_INSTALL}/model-12b-int4-ov/openvino_language_model-00002-of-00002.bin" "${CRAFT_PART_INSTALL}/model-12b-int4-ov-2-of-2/"
+        mv "${CRAFT_PART_INSTALL}/model-12b-int4-ov/"* "${CRAFT_PART_INSTALL}/model-12b-int4-ov-1-of-2/"
       fi
     organize:
       "model-e2b-q4-k-m-gguf/*": (component/model-e2b-q4-k-m-gguf)
@@ -238,6 +244,8 @@ parts:
       "mmproj-26b-qat-bf16-gguf/*": (component/mmproj-26b-qat-bf16-gguf)
       "model-e4b-it-int4-ov-1-of-2/*": (component/model-e4b-it-int4-ov-1-of-2)
       "model-e4b-it-int4-ov-2-of-2/*": (component/model-e4b-it-int4-ov-2-of-2)
+      "model-12b-int4-ov-1-of-2/*": (component/model-12b-int4-ov-1-of-2)
+      "model-12b-int4-ov-2-of-2/*": (component/model-12b-int4-ov-2-of-2)
       "mtp-e2b-gguf/*": (component/mtp-e2b-gguf)
       "mtp-e4b-gguf/*": (component/mtp-e4b-gguf)
       "mtp-12b-gguf/*": (component/mtp-12b-gguf)
@@ -357,7 +365,7 @@ parts:
 
   openvino-model-server:
     plugin: dump
-    source: https://github.com/openvinotoolkit/model_server/releases/download/v2026.2.1/ovms_ubuntu24_2026.2.1_python_off.tar.gz
+    source: https://github.com/openvinotoolkit/model_server/releases/download/v2026.4.1/ovms_ubuntu24_2026.4.1_python_off.tar.gz
     stage-packages:
       - libxml2
       - libcurl4
@@ -487,6 +495,16 @@ components:
     summary: Google Gemma 4 12B QAT multimodal projector BF16 GGUF
     description: Multimodal projector weights for Google Gemma 4 12B QAT vision support in GGUF format
 
+  model-12b-int4-ov-1-of-2:
+    type: standard
+    summary: Google Gemma 4 12B INT4 OpenVINO (part 1 of 2)
+    description: OpenVINO model files and the first language model weights shard
+
+  model-12b-int4-ov-2-of-2:
+    type: standard
+    summary: Google Gemma 4 12B INT4 OpenVINO (part 2 of 2)
+    description: Second language model weights shard
+
   model-26b-a4b-q4-k-m-1-of-4: &model-26b-a4b-q4-k-m
     type: standard
     summary: Google Gemma 4 26B A4B multimodal projector Q4_K_M GGUF
@@ -588,6 +606,7 @@ apps:
     command: bin/server.sh
     daemon: simple
     plugs:
+      - fuse-support
       - network-bind
       - hardware-observe
       - opengl

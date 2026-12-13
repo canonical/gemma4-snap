@@ -378,3 +378,4 @@ model:
   default: gemma4-e4b-ov
   options:
     - gemma4-e4b-ov
+    - gemma4-12b-ov

@@ -11,7 +11,7 @@ ENGINE ?= cpu
 	download-model-e4b download-model-e4b-qat \
 	download-model-12b download-model-12b-qat \
 	download-model-26b-a4b download-model-26b-a4b-qat \
-	download-model-e4b-ov \
+	download-model-e4b-ov download-model-12b-ov \
 	download-model-e2b-mtp-draft download-model-e4b-mtp-draft \
 	download-model-12b-mtp-draft download-model-26b-a4b-mtp-draft \
 	build install upload smoke-test
@@ -67,7 +67,7 @@ download-models: download-model-e2b download-model-e2b-qat download-model-e2b-mt
     download-model-e4b download-model-e4b-qat download-model-e4b-mtp-draft \
     download-model-12b download-model-12b-qat download-model-12b-mtp-draft \
     download-model-26b-a4b download-model-26b-a4b-qat download-model-26b-a4b-mtp-draft \
-    download-model-e4b-ov
+    download-model-e4b-ov download-model-12b-ov
 
 download-model-e2b:
 	@echo "Downloading Gemma 4 E2B model weights..."
@@ -132,6 +132,22 @@ download-model-e4b-ov:
 		--local-dir components/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov
 	@echo "OVMS writes graph.pbtxt at runtime; pointing it to /tmp because component files are read-only..."
 	ln -sf /tmp/graph.pbtxt ./components/model-e4b-it-int4-ov/gemma4-e4b-it-int4-ov/graph.pbtxt
+
+download-model-12b-ov: private MODEL_DIR := components/model-12b-int4-ov
+download-model-12b-ov:
+	set -e; \
+	if [[ $$(uname -m) == x86_64 ]]; then \
+		$(hf) download OpenVINO/gemma-4-12B-it-int4-ov \
+			--revision 9351aefa5cef72b1405b224264a87d98588d4e15 \
+			--exclude .gitattributes --local-dir "$(MODEL_DIR)"; \
+		cd "$(MODEL_DIR)"; \
+		: "OVMS 2026.4.1's minja parser rejects implicit string concatenation in the 12B chat template." \
+		  "Join the literals so OVMS can load the chat endpoint."; \
+		sed -z -i 's/"\n \+"//g' chat_template.jinja; \
+		split --number=2 --numeric-suffixes=1 --suffix-length=5 --additional-suffix=-of-00002.bin \
+			openvino_language_model.bin openvino_language_model-; \
+		rm -- openvino_language_model.bin; \
+	fi
 
 download-model-e2b-mtp-draft:
 	@echo "Downloading Gemma 4 E2B MTP draft model weights..."
